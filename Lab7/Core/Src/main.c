@@ -44,16 +44,22 @@
 
 /* Private variables ---------------------------------------------------------*/
 TIM_HandleTypeDef htim1;
+
 UART_HandleTypeDef huart2;
 
 /* USER CODE BEGIN PV */
 
 // Canciones
-int STSmelody[] = {NOTE_C6, NOTE_CS6, NOTE_DS6, NOTE_CS6, NOTE_C6, NOTE_F5, NOTE_A5, NOTE_C6, NOTE_CS6, NOTE_C6, NOTE_CS6, NOTE_DS6, NOTE_F6, NOTE_C6, NOTE_F5, NOTE_A5, NOTE_C6, NOTE_D6};
-int STSnoteDurations[] = {800,800,800,800,800,266,266,266,1600,800,800,800,800,800,266,266,266,1600};
+int STSmelody[] = {NOTE_C4, NOTE_CS4, NOTE_DS4, NOTE_CS4, NOTE_C4, NOTE_F3, NOTE_A3, NOTE_C4, NOTE_CS4, NOTE_C4, NOTE_CS4, NOTE_DS4, NOTE_F4, NOTE_C4, NOTE_F3, NOTE_A3, NOTE_C4, NOTE_D4, NOTE_CS4, NOTE_DS4, NOTE_F4, NOTE_CS4, NOTE_C4, NOTE_GS3, NOTE_C4, NOTE_F4, NOTE_GS4, NOTE_GS4, NOTE_F4, NOTE_E4, NOTE_CS4, NOTE_C4, NOTE_GS3, NOTE_G3};
+int STSnoteDurations[] = {559, 559, 559, 559, 559, 186, 186, 186, 1119, 559, 559, 559, 559, 559, 186, 186, 186, 1119, 559, 559, 559, 559, 559, 186, 186, 186, 1119, 559, 559, 559, 559, 559, 559, 1119};
+
+int Celestemelody[] = {NOTE_E5, NOTE_REST, NOTE_E5, NOTE_B4, NOTE_FS5, NOTE_GS5, NOTE_REST, NOTE_GS5, NOTE_A5, NOTE_B5, NOTE_CS6, NOTE_B5, NOTE_A5, NOTE_GS5, NOTE_FS5, NOTE_E5, NOTE_G5, NOTE_REST, NOTE_G5, NOTE_A5, NOTE_B5, NOTE_REST, NOTE_E5, NOTE_FS5, NOTE_G5, NOTE_A5, NOTE_FS5, NOTE_E5};
+int CelestenoteDurations[] = {600, 175, 193, 193, 193, 1180, 175, 193, 193, 968, 387, 193, 387, 387, 387, 212, 175, 193, 193, 1937, 774, 193, 193, 193, 193, 775, 775};
 
 //UART
-uint8_t Command[2] = "\n\n";
+uint8_t rx_data;
+uint8_t comando = 0;     // 1 o 2
+uint8_t flag_cmd = 0;    // Flag de comando
 /* USER CODE END PV */
 
 /* Private function prototypes -----------------------------------------------*/
@@ -104,7 +110,7 @@ int main(void)
   HAL_Init();
 
   /* USER CODE BEGIN Init */
-
+  HAL_UART_Receive_IT(&huart2, &rx_data, 1); //Interrupción
   /* USER CODE END Init */
 
   /* Configure the system clock */
@@ -127,11 +133,14 @@ int main(void)
   HAL_TIM_PWM_Start(&htim1, TIM_CHANNEL_4);
   while (1)
   {
-	  HAL_UART_Receive(&huart2, Command, sizeof(Command), 1000);
-	  if (Command[0] == '1'){
-		  playTonePRE(STSmelody, STSnoteDurations, NULL, (sizeof(STSmelody)/sizeof(STSmelody[0])));
-	  }else noTone();
-
+	  if (flag_cmd){
+		  if (comando == 1){
+			  playTonePRE(STSmelody, STSnoteDurations, NULL, (sizeof(STSmelody)/sizeof(STSmelody[0])));
+		  }else if (comando == 2){ // HACER EN DAC EL SEGUNDO AUDIO
+			  playTonePRE(Celestemelody, CelestenoteDurations, NULL, (sizeof(Celestemelody)/sizeof(Celestemelody[0])));
+		  }else noTone();
+	  }
+	  noTone();
 
     /* USER CODE END WHILE */
 
@@ -334,7 +343,34 @@ static void MX_GPIO_Init(void)
 }
 
 /* USER CODE BEGIN 4 */
+void HAL_UART_RxCpltCallback(UART_HandleTypeDef *huart)
+{
+    static uint8_t temp = 0;
 
+    if (huart->Instance == USART2)
+    {
+        if (rx_data == '1' || rx_data == '2')
+        {
+            temp = rx_data;  // Dato antes de enter
+        }
+        else if (rx_data == '\n')
+        {
+            if (temp == '1')
+            {
+                comando = 1;
+                flag_cmd = 1;
+            }
+            else if (temp == '2')
+            {
+                comando = 2;
+                flag_cmd = 1;
+            }
+            temp = 0; // Reinicio
+        }
+
+        HAL_UART_Receive_IT(&huart2, &rx_data, 1);
+    }
+}
 /* USER CODE END 4 */
 
 /**
