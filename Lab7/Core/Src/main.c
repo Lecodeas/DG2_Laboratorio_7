@@ -50,11 +50,11 @@ UART_HandleTypeDef huart2;
 /* USER CODE BEGIN PV */
 
 // Canciones
-int STSmelody[] = {NOTE_C4, NOTE_CS4, NOTE_DS4, NOTE_CS4, NOTE_C4, NOTE_F3, NOTE_A3, NOTE_C4, NOTE_CS4, NOTE_C4, NOTE_CS4, NOTE_DS4, NOTE_F4, NOTE_C4, NOTE_F3, NOTE_A3, NOTE_C4, NOTE_D4, NOTE_CS4, NOTE_DS4, NOTE_F4, NOTE_CS4, NOTE_C4, NOTE_GS3, NOTE_C4, NOTE_F4, NOTE_GS4, NOTE_GS4, NOTE_F4, NOTE_E4, NOTE_CS4, NOTE_C4, NOTE_GS3, NOTE_G3};
-int STSnoteDurations[] = {559, 559, 559, 559, 559, 186, 186, 186, 1119, 559, 559, 559, 559, 559, 186, 186, 186, 1119, 559, 559, 559, 559, 559, 186, 186, 186, 1119, 559, 559, 559, 559, 559, 559, 1119};
+int STSmelody[] = {NOTE_C4, NOTE_CS4, NOTE_DS4, NOTE_CS4, NOTE_C4, NOTE_F3, NOTE_A3, NOTE_C4, NOTE_CS4, NOTE_C4, NOTE_CS4, NOTE_DS4, NOTE_F4, NOTE_C4, NOTE_F3, NOTE_A3, NOTE_C4, NOTE_D4, NOTE_CS4, NOTE_DS4, NOTE_F4, NOTE_CS4, NOTE_C4, NOTE_GS3, NOTE_C4, NOTE_F4, NOTE_GS4, NOTE_REST, NOTE_GS4, NOTE_F4, NOTE_E4, NOTE_CS4, NOTE_C4, NOTE_GS3, NOTE_G3};
+int STSnoteDurations[] = {559, 559, 559, 559, 559, 186, 186, 186, 1119, 559, 559, 559, 559, 559, 186, 186, 186, 1119, 559, 559, 559, 559, 559, 186, 186, 186, 1000, 110, 559, 559, 559, 559, 559, 559, 1119};
 
 int Celestemelody[] = {NOTE_E5, NOTE_REST, NOTE_E5, NOTE_B4, NOTE_FS5, NOTE_GS5, NOTE_REST, NOTE_GS5, NOTE_A5, NOTE_B5, NOTE_CS6, NOTE_B5, NOTE_A5, NOTE_GS5, NOTE_FS5, NOTE_E5, NOTE_G5, NOTE_REST, NOTE_G5, NOTE_A5, NOTE_B5, NOTE_REST, NOTE_E5, NOTE_FS5, NOTE_G5, NOTE_A5, NOTE_FS5, NOTE_E5};
-int CelestenoteDurations[] = {600, 175, 193, 193, 193, 1180, 175, 193, 193, 968, 387, 193, 387, 387, 387, 212, 175, 193, 193, 1937, 774, 193, 193, 193, 193, 775, 775};
+int CelestenoteDurations[] = {600, 175, 193, 193, 193, 1180, 175, 193, 193, 968, 387, 193, 387, 387, 387, 387, 212, 175, 193, 193, 1937, 774, 193, 193, 193, 193, 775, 775};
 
 //UART
 uint8_t rx_data;
@@ -110,7 +110,7 @@ int main(void)
   HAL_Init();
 
   /* USER CODE BEGIN Init */
-  HAL_UART_Receive_IT(&huart2, &rx_data, 1); //Interrupción
+
   /* USER CODE END Init */
 
   /* Configure the system clock */
@@ -131,16 +131,20 @@ int main(void)
   /* Infinite loop */
   /* USER CODE BEGIN WHILE */
   HAL_TIM_PWM_Start(&htim1, TIM_CHANNEL_4);
+  HAL_UART_Receive_IT(&huart2, &rx_data, 1); //Interrupción
   while (1)
   {
 	  if (flag_cmd){
 		  if (comando == 1){
 			  playTonePRE(STSmelody, STSnoteDurations, NULL, (sizeof(STSmelody)/sizeof(STSmelody[0])));
+			  comando = 0;
+			  flag_cmd = 0;
 		  }else if (comando == 2){ // HACER EN DAC EL SEGUNDO AUDIO
 			  playTonePRE(Celestemelody, CelestenoteDurations, NULL, (sizeof(Celestemelody)/sizeof(Celestemelody[0])));
+			  comando = 0;
+			  flag_cmd = 0;
 		  }else noTone();
 	  }
-	  noTone();
 
     /* USER CODE END WHILE */
 
