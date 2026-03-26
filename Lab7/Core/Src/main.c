@@ -22,8 +22,9 @@
 /* Private includes ----------------------------------------------------------*/
 /* USER CODE BEGIN Includes */
 #include "pitchesPRE.h"
-#include <string.h>
 #include <stdio.h>
+#include "math.h"
+#include "pitchesArr.h"
 /* USER CODE END Includes */
 
 /* Private typedef -----------------------------------------------------------*/
@@ -34,7 +35,6 @@
 /* Private define ------------------------------------------------------------*/
 /* USER CODE BEGIN PD */
 #define TIM_FREQ 84000000
-#define ARR 100
 /* USER CODE END PD */
 
 /* Private macro -------------------------------------------------------------*/
@@ -43,17 +43,25 @@
 /* USER CODE END PM */
 
 /* Private variables ---------------------------------------------------------*/
+DAC_HandleTypeDef hdac;
+DMA_HandleTypeDef hdma_dac2;
+
 TIM_HandleTypeDef htim1;
+TIM_HandleTypeDef htim6;
 
 UART_HandleTypeDef huart2;
 
 /* USER CODE BEGIN PV */
+// Sinusoidal
+#define tamano 128
+uint32_t Ysine[tamano];
+#define PI 3.1415926
 
 // Canciones
 int STSmelody[] = {NOTE_C4, NOTE_CS4, NOTE_DS4, NOTE_CS4, NOTE_C4, NOTE_F3, NOTE_A3, NOTE_C4, NOTE_CS4, NOTE_C4, NOTE_CS4, NOTE_DS4, NOTE_F4, NOTE_C4, NOTE_F3, NOTE_A3, NOTE_C4, NOTE_D4, NOTE_CS4, NOTE_DS4, NOTE_F4, NOTE_CS4, NOTE_C4, NOTE_GS3, NOTE_C4, NOTE_F4, NOTE_GS4, NOTE_REST, NOTE_GS4, NOTE_F4, NOTE_E4, NOTE_CS4, NOTE_C4, NOTE_GS3, NOTE_G3};
 int STSnoteDurations[] = {559, 559, 559, 559, 559, 186, 186, 186, 1119, 559, 559, 559, 559, 559, 186, 186, 186, 1119, 559, 559, 559, 559, 559, 186, 186, 186, 1000, 110, 559, 559, 559, 559, 559, 559, 1119};
 
-int Celestemelody[] = {NOTE_E5, NOTE_REST, NOTE_E5, NOTE_B4, NOTE_FS5, NOTE_GS5, NOTE_REST, NOTE_GS5, NOTE_A5, NOTE_B5, NOTE_CS6, NOTE_B5, NOTE_A5, NOTE_GS5, NOTE_FS5, NOTE_E5, NOTE_G5, NOTE_REST, NOTE_G5, NOTE_A5, NOTE_B5, NOTE_REST, NOTE_E5, NOTE_FS5, NOTE_G5, NOTE_A5, NOTE_FS5, NOTE_E5};
+int Celestemelody[] = {DNOTE_E5, DNOTE_REST, DNOTE_E5, DNOTE_B4, DNOTE_FS5, DNOTE_GS5, DNOTE_REST, DNOTE_GS5, DNOTE_A5, DNOTE_B5, DNOTE_CS6, DNOTE_B5, DNOTE_A5, DNOTE_GS5, DNOTE_FS5, DNOTE_E5, DNOTE_G5, DNOTE_REST, DNOTE_G5, DNOTE_A5, DNOTE_B5, DNOTE_REST, DNOTE_E5, DNOTE_FS5, DNOTE_G5, DNOTE_A5, DNOTE_FS5, DNOTE_E5};
 int CelestenoteDurations[] = {600, 175, 193, 193, 193, 1180, 175, 193, 193, 968, 387, 193, 387, 387, 387, 387, 212, 175, 193, 193, 1937, 774, 193, 193, 193, 193, 775, 775};
 
 //UART
@@ -65,11 +73,17 @@ uint8_t flag_cmd = 0;    // Flag de comando
 /* Private function prototypes -----------------------------------------------*/
 void SystemClock_Config(void);
 static void MX_GPIO_Init(void);
+static void MX_DMA_Init(void);
 static void MX_TIM1_Init(void);
 static void MX_USART2_UART_Init(void);
+static void MX_DAC_Init(void);
+static void MX_TIM6_Init(void);
 /* USER CODE BEGIN PFP */
 void playTonePRE(int *tone, int *duration, int *pause, int size);
 void noTone(void);
+void generarSin(void);
+void playToneDAC(int *tone, int *duration, int *pause, int Nsize);
+void noToneDAC(void);
 /* USER CODE END PFP */
 
 /* Private user code ---------------------------------------------------------*/
@@ -90,6 +104,31 @@ void playTonePRE(int *tone, int *duration, int *pause, int size){
 
 void noTone(void){
 	__HAL_TIM_SET_PRESCALER(&htim1, 0);
+}
+
+void generarSin(void){
+	for (int x = 0; x < tamano; x++){
+		Ysine[x] = ((sin(x * 2 * PI / tamano) + 1) * (4096 / 2));
+	}
+}
+
+void playToneDAC(int *tone, int *duration, int *pause, int Nsize){
+	for (int i = 0; i < Nsize; i++){
+		int valorARR = tone[i]; //Cargar ARR
+		int dur = duration[i]; //cargar duración
+		int pauseBetweenTones = 0;
+		if (pause != NULL)
+			pauseBetweenTones = pause[i] - duration[i];
+		TIM6->ARR = valorARR;
+		HAL_GPIO_TogglePin(GPIOA, TEST_Pin);
+		HAL_Delay(dur); //duración de nota
+		noToneDAC(); // pausa
+		HAL_Delay(pauseBetweenTones); //sin tono
+	}
+}
+
+void noToneDAC(void){
+	TIM6->ARR = 0;
 }
 /* USER CODE END 0 */
 
@@ -122,10 +161,18 @@ int main(void)
 
   /* Initialize all configured peripherals */
   MX_GPIO_Init();
+  MX_DMA_Init();
   MX_TIM1_Init();
   MX_USART2_UART_Init();
+  MX_DAC_Init();
+  MX_TIM6_Init();
   /* USER CODE BEGIN 2 */
+  generarSin();
 
+  HAL_DAC_Init(&hdac);
+  HAL_TIM_Base_Start(&htim6);
+
+  HAL_DAC_Start_DMA(&hdac, DAC_CHANNEL_2, Ysine, tamano, DAC_ALIGN_12B_R);
   /* USER CODE END 2 */
 
   /* Infinite loop */
@@ -140,10 +187,13 @@ int main(void)
 			  comando = 0;
 			  flag_cmd = 0;
 		  }else if (comando == 2){ // HACER EN DAC EL SEGUNDO AUDIO
-			  playTonePRE(Celestemelody, CelestenoteDurations, NULL, (sizeof(Celestemelody)/sizeof(Celestemelody[0])));
+			  playToneDAC(Celestemelody, CelestenoteDurations, NULL, (sizeof(Celestemelody)/sizeof(Celestemelody[0])));
 			  comando = 0;
 			  flag_cmd = 0;
-		  }else noTone();
+		  }else {
+			  noTone();
+			  noToneDAC();
+		  }
 	  }
 
     /* USER CODE END WHILE */
@@ -198,6 +248,46 @@ void SystemClock_Config(void)
   {
     Error_Handler();
   }
+}
+
+/**
+  * @brief DAC Initialization Function
+  * @param None
+  * @retval None
+  */
+static void MX_DAC_Init(void)
+{
+
+  /* USER CODE BEGIN DAC_Init 0 */
+
+  /* USER CODE END DAC_Init 0 */
+
+  DAC_ChannelConfTypeDef sConfig = {0};
+
+  /* USER CODE BEGIN DAC_Init 1 */
+
+  /* USER CODE END DAC_Init 1 */
+
+  /** DAC Initialization
+  */
+  hdac.Instance = DAC;
+  if (HAL_DAC_Init(&hdac) != HAL_OK)
+  {
+    Error_Handler();
+  }
+
+  /** DAC channel OUT2 config
+  */
+  sConfig.DAC_Trigger = DAC_TRIGGER_T6_TRGO;
+  sConfig.DAC_OutputBuffer = DAC_OUTPUTBUFFER_ENABLE;
+  if (HAL_DAC_ConfigChannel(&hdac, &sConfig, DAC_CHANNEL_2) != HAL_OK)
+  {
+    Error_Handler();
+  }
+  /* USER CODE BEGIN DAC_Init 2 */
+
+  /* USER CODE END DAC_Init 2 */
+
 }
 
 /**
@@ -275,6 +365,44 @@ static void MX_TIM1_Init(void)
 }
 
 /**
+  * @brief TIM6 Initialization Function
+  * @param None
+  * @retval None
+  */
+static void MX_TIM6_Init(void)
+{
+
+  /* USER CODE BEGIN TIM6_Init 0 */
+
+  /* USER CODE END TIM6_Init 0 */
+
+  TIM_MasterConfigTypeDef sMasterConfig = {0};
+
+  /* USER CODE BEGIN TIM6_Init 1 */
+
+  /* USER CODE END TIM6_Init 1 */
+  htim6.Instance = TIM6;
+  htim6.Init.Prescaler = 1;
+  htim6.Init.CounterMode = TIM_COUNTERMODE_UP;
+  htim6.Init.Period = 1000-1;
+  htim6.Init.AutoReloadPreload = TIM_AUTORELOAD_PRELOAD_DISABLE;
+  if (HAL_TIM_Base_Init(&htim6) != HAL_OK)
+  {
+    Error_Handler();
+  }
+  sMasterConfig.MasterOutputTrigger = TIM_TRGO_UPDATE;
+  sMasterConfig.MasterSlaveMode = TIM_MASTERSLAVEMODE_DISABLE;
+  if (HAL_TIMEx_MasterConfigSynchronization(&htim6, &sMasterConfig) != HAL_OK)
+  {
+    Error_Handler();
+  }
+  /* USER CODE BEGIN TIM6_Init 2 */
+
+  /* USER CODE END TIM6_Init 2 */
+
+}
+
+/**
   * @brief USART2 Initialization Function
   * @param None
   * @retval None
@@ -308,6 +436,22 @@ static void MX_USART2_UART_Init(void)
 }
 
 /**
+  * Enable DMA controller clock
+  */
+static void MX_DMA_Init(void)
+{
+
+  /* DMA controller clock enable */
+  __HAL_RCC_DMA1_CLK_ENABLE();
+
+  /* DMA interrupt init */
+  /* DMA1_Stream6_IRQn interrupt configuration */
+  HAL_NVIC_SetPriority(DMA1_Stream6_IRQn, 0, 0);
+  HAL_NVIC_EnableIRQ(DMA1_Stream6_IRQn);
+
+}
+
+/**
   * @brief GPIO Initialization Function
   * @param None
   * @retval None
@@ -326,7 +470,7 @@ static void MX_GPIO_Init(void)
   __HAL_RCC_GPIOB_CLK_ENABLE();
 
   /*Configure GPIO pin Output Level */
-  HAL_GPIO_WritePin(LD2_GPIO_Port, LD2_Pin, GPIO_PIN_RESET);
+  HAL_GPIO_WritePin(TEST_GPIO_Port, TEST_Pin, GPIO_PIN_RESET);
 
   /*Configure GPIO pin : B1_Pin */
   GPIO_InitStruct.Pin = B1_Pin;
@@ -334,12 +478,12 @@ static void MX_GPIO_Init(void)
   GPIO_InitStruct.Pull = GPIO_NOPULL;
   HAL_GPIO_Init(B1_GPIO_Port, &GPIO_InitStruct);
 
-  /*Configure GPIO pin : LD2_Pin */
-  GPIO_InitStruct.Pin = LD2_Pin;
+  /*Configure GPIO pin : TEST_Pin */
+  GPIO_InitStruct.Pin = TEST_Pin;
   GPIO_InitStruct.Mode = GPIO_MODE_OUTPUT_PP;
   GPIO_InitStruct.Pull = GPIO_NOPULL;
   GPIO_InitStruct.Speed = GPIO_SPEED_FREQ_LOW;
-  HAL_GPIO_Init(LD2_GPIO_Port, &GPIO_InitStruct);
+  HAL_GPIO_Init(TEST_GPIO_Port, &GPIO_InitStruct);
 
   /* USER CODE BEGIN MX_GPIO_Init_2 */
 
